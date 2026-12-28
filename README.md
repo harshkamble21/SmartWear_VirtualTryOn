@@ -101,7 +101,7 @@ Follow [SETUP_FIREBASE.md](docs/setup/SETUP_FIREBASE.md) for Windows/Conda comma
 
 Automated Flutter tests cover product parsing, model-category mapping, Cloudinary request/response behavior, admin-claim decision logic, form validation, catalogue rendering, and existing try-on states. Firebase security rules must be published in the correct project and tested there. This workspace cannot verify production Firebase permissions, Cloudinary preset restrictions/quota, actual worker inference, GPU use, or phone-to-Firebase operation.
 
-## Note: This repository is a public architecture & code showcase. Local AI model weights (fashnvton), production Firebase credentials, and selected internal modules are omitted for security and IP protection
+### Note: This repository is a public architecture & code showcase. Local AI model weights (fashnvton), production Firebase credentials, and selected internal modules are omitted for security and IP protection
 
 ## 📱 Project Preview
 
