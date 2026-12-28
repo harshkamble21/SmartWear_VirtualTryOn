@@ -1,0 +1,7 @@
+dlib-bin
+face_recognition_models
+Click>=8.0
+firebase-admin>=6.5.0
+numpy>=1.24
+Pillow>=10.0
+requests>=2.31

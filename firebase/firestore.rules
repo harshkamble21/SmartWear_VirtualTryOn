@@ -1,0 +1,347 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isProductAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    function validProduct() {
+      // Detailed field limits are enforced by the admin editor. Keeping this
+      // server contract compact avoids Firestore's 1,000-expression limit.
+      return isProductAdmin()
+        && request.resource.data.keys().hasOnly([
+          'name',
+          'price',
+          'category',
+          'description',
+          'imageUrl',
+          'rating',
+          'reviewCount',
+          'isActive',
+          'isDemoData',
+          'cloudinaryPublicId',
+          'createdAt',
+          'updatedAt',
+          'images',
+          'mrp',
+          'discountPercent',
+          'sizes',
+          'stockBySize',
+          'colors',
+          'brand',
+          'tags',
+          'isFeatured',
+          'tryOnImageUrl',
+          'tryOnPublicId',
+          'tryOnEnabled',
+          'tryOnCategory',
+          'tryOnGarmentPhotoType',
+          'tryOnSteps',
+          'gender',
+          'subCategory',
+          'sku',
+          'material',
+          'fabricCare',
+          'fit',
+          'pattern',
+          'sleeveLength',
+          'neckType',
+          'occasion',
+          'highlights',
+          'specifications',
+          'countryOfOrigin',
+          'returnDays',
+          'codAvailable',
+          'deliveryMinDays',
+          'deliveryMaxDays',
+          'offers',
+          'reviewsSample'
+        ])
+        && request.resource.data.keys().hasAll([
+          'name',
+          'price',
+          'category',
+          'isActive',
+          'isDemoData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.price is number
+        && (!('tryOnEnabled' in request.resource.data)
+            || request.resource.data.tryOnEnabled is bool)
+        && (!('tryOnCategory' in request.resource.data)
+            || request.resource.data.tryOnCategory in ['tops', 'bottoms', 'one-pieces'])
+        && (!('tryOnGarmentPhotoType' in request.resource.data)
+            || request.resource.data.tryOnGarmentPhotoType in ['model', 'flat-lay'])
+        && (!('tryOnSteps' in request.resource.data)
+            || request.resource.data.tryOnSteps in [15, 20]);
+    }
+
+    match /products/{productId} {
+      allow get, list: if resource.data.isActive == true || isProductAdmin();
+      allow create: if isProductAdmin()
+        && validProduct()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isProductAdmin()
+        && validProduct()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      // Bulk delete of demo products uses the existing admin delete rule.
+      // Delete is restricted to demo products in the client (isDemoData == true).
+      allow delete: if isProductAdmin();
+    }
+
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'phone', 'photoUrl', 'createdAt'])
+        && (!('name' in request.resource.data) || (
+          request.resource.data.name is string && request.resource.data.name.size() <= 100
+        ))
+        && (!('phone' in request.resource.data) || (
+          request.resource.data.phone is string && (
+            request.resource.data.phone == '' || request.resource.data.phone.matches('^[0-9]{10}$')
+          )
+        ))
+        && (!('photoUrl' in request.resource.data) || (
+          request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 2048
+        ))
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'name', 'phone', 'photoUrl', 'createdAt', 'faceVerified'
+        ])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'faceVerified'
+        ])
+        && (!('name' in request.resource.data) || (
+          request.resource.data.name is string && request.resource.data.name.size() <= 100
+        ))
+        && (!('phone' in request.resource.data) || (
+          request.resource.data.phone is string && (
+            request.resource.data.phone == '' || request.resource.data.phone.matches('^[0-9]{10}$')
+          )
+        ))
+        && (!('photoUrl' in request.resource.data) || (
+          request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 2048
+        ))
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp);
+      allow delete: if request.auth != null && request.auth.uid == uid;
+
+      match /cart/{itemId} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasAll(['id', 'productId', 'size', 'color', 'qty'])
+          && request.resource.data.keys().hasOnly(['id', 'productId', 'size', 'color', 'qty'])
+          && request.resource.data.id is string
+          && request.resource.data.id.size() <= 150
+          && request.resource.data.productId is string
+          && request.resource.data.productId.size() > 0
+          && request.resource.data.productId.size() <= 100
+          && request.resource.data.size is string
+          && request.resource.data.size.size() <= 20
+          && request.resource.data.color is string
+          && request.resource.data.color.size() <= 50
+          && request.resource.data.qty is int
+          && request.resource.data.qty >= 1
+          && request.resource.data.qty <= 10;
+      }
+
+      match /wishlist/{productId} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasAll(['productId'])
+          && request.resource.data.keys().hasOnly(['productId', 'addedAt'])
+          && request.resource.data.productId is string
+          && request.resource.data.productId == productId
+          && (!('addedAt' in request.resource.data) || request.resource.data.addedAt is timestamp);
+      }
+
+      match /addresses/{id} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasAll([
+            'id', 'name', 'phone', 'line1', 'city', 'state', 'pincode', 'isDefault'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'id', 'name', 'phone', 'line1', 'line2', 'city', 'state', 'pincode', 'isDefault'
+          ])
+          && request.resource.data.id is string
+          && request.resource.data.id == id
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.phone is string
+          && request.resource.data.phone.matches('^[0-9]{10}$')
+          && request.resource.data.line1 is string
+          && request.resource.data.line1.size() > 0
+          && request.resource.data.line1.size() <= 200
+          && (!('line2' in request.resource.data) || (
+            request.resource.data.line2 is string && request.resource.data.line2.size() <= 200
+          ))
+          && request.resource.data.city is string
+          && request.resource.data.city.size() > 0
+          && request.resource.data.city.size() <= 100
+          && request.resource.data.state is string
+          && request.resource.data.state.size() > 0
+          && request.resource.data.state.size() <= 100
+          && request.resource.data.pincode is string
+          && request.resource.data.pincode.matches('^[0-9]{6}$')
+          && request.resource.data.isDefault is bool;
+      }
+    }
+
+    // Stock decision: Customers cannot write to `products`. Stock is therefore decremented by an admin
+    // when moving an order to `confirmed` via a Firestore transaction in Admin orders.
+    match /orders/{orderId} {
+      allow get: if request.auth != null && (
+        !exists(/databases/$(database)/documents/orders/$(orderId))
+        || resource.data.uid == request.auth.uid
+        || isProductAdmin()
+      );
+      allow list: if request.auth != null && (
+        resource.data.uid == request.auth.uid || isProductAdmin()
+      );
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'placed'
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 20
+        && request.resource.data.total == request.resource.data.subtotal + request.resource.data.shipping
+        && request.resource.data.paymentMethod in ['cod', 'online_demo']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasAll([
+          'id', 'uid', 'items', 'address', 'subtotal', 'shipping', 'total', 'paymentMethod', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'uid', 'items', 'address', 'subtotal', 'shipping', 'total', 'paymentMethod', 'status', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if (
+        // Admin may change only status and updatedAt
+        (
+          isProductAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time
+        )
+        ||
+        // Customer owner may change only status to cancelled while current status is placed
+        (
+          request.auth != null
+          && request.auth.uid == resource.data.uid
+          && resource.data.status == 'placed'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /face_requests/{reqId} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasAll(['uid', 'type', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly([
+          'uid', 'type', 'status', 'personUrl', 'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.type in ['enroll', 'verify', 'delete']
+        && (
+          (request.resource.data.type == 'delete'
+            && !('personUrl' in request.resource.data))
+          || (request.resource.data.type in ['enroll', 'verify']
+            && request.resource.data.personUrl is string)
+        )
+        && request.resource.data.createdAt == request.time;
+      allow read: if request.auth != null
+        && resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /face_profiles/{uid} {
+      allow read, write: if false;
+    }
+
+    match /tryon_jobs/{jobId} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasAll([
+          'uid',
+          'status',
+          'person_url',
+          'person_public_id',
+          'garment_url',
+          'garment_public_id',
+          'category',
+          'garment_photo_type',
+          'num_timesteps',
+          'guidance_scale',
+          'seed',
+          'segmentation_free',
+          'created_at',
+          'face_check_id'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'status',
+          'person_url',
+          'person_public_id',
+          'garment_url',
+          'garment_public_id',
+          'category',
+          'garment_photo_type',
+          'num_timesteps',
+          'guidance_scale',
+          'seed',
+          'segmentation_free',
+          'created_at',
+          'face_check_id'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.face_check_id is string
+        && get(/databases/$(database)/documents/face_requests/$(request.resource.data.face_check_id)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/face_requests/$(request.resource.data.face_check_id)).data.type == 'verify'
+        && get(/databases/$(database)/documents/face_requests/$(request.resource.data.face_check_id)).data.status == 'matched'
+        && get(/databases/$(database)/documents/face_requests/$(request.resource.data.face_check_id)).data.personUrl == request.resource.data.person_url
+        && request.resource.data.person_public_id.matches(
+          '^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$'
+        )
+        && request.resource.data.garment_public_id.matches(
+          '^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$'
+        )
+        && request.resource.data.person_url.matches(
+          '^https://res\\.cloudinary\\.com/swffcbyf/image/upload/(v[0-9]+/)?'
+          + request.resource.data.person_public_id
+          + '\\.jpg$'
+        )
+        && request.resource.data.garment_url.matches(
+          '^https://res\\.cloudinary\\.com/swffcbyf/image/upload/(v[0-9]+/)?'
+          + request.resource.data.garment_public_id
+          + '\\.jpg$'
+        )
+        && request.resource.data.category in ['tops', 'bottoms', 'one-pieces']
+        && request.resource.data.garment_photo_type in ['model', 'flat-lay']
+        && request.resource.data.num_timesteps in [15, 20]
+        && request.resource.data.guidance_scale == 1.5
+        && request.resource.data.seed is int
+        && request.resource.data.seed >= 0
+        && request.resource.data.seed <= 2147483647
+        && request.resource.data.segmentation_free == true
+        && request.resource.data.created_at == request.time;
+
+      allow get, list: if request.auth != null
+        && resource.data.uid == request.auth.uid;
+      allow update: if false;
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid;
+    }
+
+    match /tryon_worker_locks/{lockId} {
+      allow read, write: if false;
+    }
+  }
+}
